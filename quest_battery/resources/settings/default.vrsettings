@@ -1,0 +1,15 @@
+{
+	"driver_quest_battery": {
+		"enable": true,
+		"status": "",
+		"address_display": "",
+		"headset_ip": "",
+		"port": 5555,
+		"auto_find": true,
+		"poll_seconds": 30,
+		"adb_path": "adb",
+		"find_headset": false,
+		"enter_address": false,
+		"open_guide": false
+	}
+}

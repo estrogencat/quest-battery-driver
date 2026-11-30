@@ -1,0 +1,42 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        shell: cmd
+        run: build.cmd build
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $pkg = "package/quest-battery-driver"
+          New-Item -ItemType Directory -Force $pkg | Out-Null
+          Copy-Item -Recurse quest_battery $pkg
+          Copy-Item scripts/install.cmd, scripts/uninstall.cmd, build/quest_battery_check.exe, README.md, LICENSE $pkg
+          Compress-Archive -Path $pkg -DestinationPath quest-battery-driver.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: quest-battery-driver
+          path: package/
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: quest-battery-driver.zip
+          generate_release_notes: true

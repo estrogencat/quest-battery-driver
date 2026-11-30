@@ -1,0 +1,7 @@
+{
+	"alwaysActivate": true,
+	"name": "quest_battery",
+	"directory": "",
+	"resourceOnly": false,
+	"hmd_presence": []
+}

@@ -1,0 +1,69 @@
+[
+	{
+		"title": "Quest Controller Battery",
+		"show_without_hmd": true,
+		"values": [
+			{
+				"name": "/settings/driver_quest_battery/status",
+				"control": "label",
+				"type": "string",
+				"label": "Status"
+			},
+			{
+				"name": "/settings/driver_quest_battery/address_display",
+				"control": "label",
+				"type": "string",
+				"label": "Headset Address"
+			},
+			{
+				"name": "/settings/driver_quest_battery/find_headset",
+				"control": "toggle",
+				"type": "bool",
+				"label": "Find Headset",
+				"text": "Sets up a wireless connection if your headset is plugged in with a USB cable. Otherwise, it looks for your headset on your network.",
+				"on_label": "Searching",
+				"off_label": "Start"
+			},
+			{
+				"name": "/settings/driver_quest_battery/enter_address",
+				"control": "toggle",
+				"type": "bool",
+				"label": "Enter Address Manually",
+				"text": "Opens a window on your desktop where you can type in your headset's IP address and port.",
+				"on_label": "Opening",
+				"off_label": "Open"
+			},
+			{
+				"name": "/settings/driver_quest_battery/open_guide",
+				"control": "toggle",
+				"type": "bool",
+				"label": "Setup Guide",
+				"text": "Opens a step-by-step guide on your desktop for connecting your headset over Wi-Fi.",
+				"on_label": "Opening",
+				"off_label": "Open"
+			},
+			{
+				"name": "/settings/driver_quest_battery/auto_find",
+				"control": "toggle",
+				"type": "bool",
+				"label": "Follow Virtual Desktop",
+				"text": "If your headset's address changes, find it again using Virtual Desktop's connection.",
+				"on_label": "On",
+				"off_label": "Off"
+			},
+			{
+				"name": "/settings/driver_quest_battery/poll_seconds",
+				"control": "select",
+				"type": "int",
+				"label": "Check Battery Every",
+				"options": [
+					{ "value": 15, "label": "15 seconds" },
+					{ "value": 30, "label": "30 seconds" },
+					{ "value": 60, "label": "1 minute" },
+					{ "value": 120, "label": "2 minutes" },
+					{ "value": 300, "label": "5 minutes" }
+				]
+			}
+		]
+	}
+]
