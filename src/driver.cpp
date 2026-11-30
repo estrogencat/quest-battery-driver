@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <climits>
 #include <cmath>
 #include <condition_variable>
 #include <cstring>
@@ -30,8 +31,10 @@ constexpr wchar_t kGuideUrl[] = L"https://github.com/estrogencat/quest-battery-d
 constexpr int kDefaultPort = 5555;
 
 namespace key {
+// shown as dropdowns, since steamvr's settings page can't display text from a driver
 constexpr char status[] = "status";
-constexpr char address_display[] = "address_display";
+constexpr char left_battery[] = "left_battery";
+constexpr char right_battery[] = "right_battery";
 constexpr char headset_ip[] = "headset_ip";
 constexpr char port[] = "port";
 constexpr char auto_find[] = "auto_find";
@@ -42,22 +45,41 @@ constexpr char enter_address[] = "enter_address";
 constexpr char open_guide[] = "open_guide";
 }  // namespace key
 
-namespace text {
-constexpr char starting[] = "Starting up…";
-constexpr char searching[] = "Looking for your headset…";
-constexpr char no_adb[] = "ADB isn't installed. Open the setup guide below to get started.";
-constexpr char needs_permission[] = "Put on your headset and allow USB debugging when it asks.";
-constexpr char cant_reach[] =
-    "Can't reach your headset. Make sure it's on and using the same Wi-Fi as your PC. If it was "
-    "restarted, plug it in with a USB cable and select Find Headset.";
-constexpr char not_set_up[] = "Not set up yet. Plug your headset into your PC with a USB cable, then select Find Headset.";
-constexpr char controllers_off[] = "Connected, but your controllers are off or asleep.";
-constexpr char no_wifi[] = "Your headset isn't on Wi-Fi. Connect it to the same network as your PC and try again.";
-constexpr char wireless_failed[] =
-    "Couldn't switch your headset to wireless. Unplug the cable, plug it back in and try again.";
-constexpr char not_found[] = "Couldn't find your headset. Plug it into your PC with a USB cable and try again.";
-constexpr char not_set[] = "Not set up yet";
-}  // namespace text
+// values match the status dropdown in settingsschema.vrsettings
+enum class Status : int {
+    Starting = 0,
+    Searching = 1,
+    Connected = 2,
+    ControllersOff = 3,
+    NoAdb = 4,
+    NeedsPermission = 5,
+    CantReach = 6,
+    NotSetUp = 7,
+    NoWifi = 8,
+    WirelessFailed = 9,
+    NotFound = 10,
+};
+
+// longer versions for the log
+const char* StatusText(Status s) {
+    switch (s) {
+    case Status::Starting: return "starting up";
+    case Status::Searching: return "looking for the headset";
+    case Status::Connected: return "connected";
+    case Status::ControllersOff: return "connected, but the controllers are off or asleep";
+    case Status::NoAdb: return "adb isn't installed";
+    case Status::NeedsPermission: return "waiting for usb debugging to be allowed in the headset";
+    case Status::CantReach: return "can't reach the headset";
+    case Status::NotSetUp: return "not set up yet";
+    case Status::NoWifi: return "the headset isn't on wifi";
+    case Status::WirelessFailed: return "couldn't switch the headset to wireless";
+    case Status::NotFound: return "couldn't find the headset";
+    }
+    return "?";
+}
+
+// the battery dropdowns have 0, 10, ... 100 and -1 for unavailable
+int DropdownPercent(int pct) { return pct < 0 ? -1 : std::clamp((pct + 5) / 10 * 10, 0, 100); }
 
 std::string GetStr(const char* k, const char* def = "") {
     char buf[512] = {};
@@ -87,12 +109,6 @@ void OpenUrl(const wchar_t* url) {
     }).detach();
 }
 
-std::string BatteryText(const ControllerBattery& b) {
-    if (b.left < 0 && b.right < 0) return text::controllers_off;
-    auto part = [](int pct) { return pct < 0 ? std::string("off") : std::to_string(pct) + "%"; };
-    return "Left controller: " + part(b.left) + "   ·   Right controller: " + part(b.right);
-}
-
 struct Config {
     std::string ip;
     int port = kDefaultPort;
@@ -117,8 +133,11 @@ public:
         VRSettings()->SetBool(kSection, key::enter_address, false);
         VRSettings()->SetBool(kSection, key::open_guide, false);
 
+        // left over from an earlier version
+        VRSettings()->RemoveKeyInSection(kSection, "address_display");
+
         cfg_ = ReadConfig();
-        status_ = text::starting;
+        status_ = Status::Starting;
         WriteDisplaySettings();
         Log("quest_battery: starting, address='%s'", cfg_.Address().c_str());
 
@@ -214,6 +233,7 @@ private:
             if (!enter_handled_) {
                 enter_handled_ = true;
                 enter_reset_after_ = now + std::chrono::milliseconds(1500);
+                Log("quest_battery: opening the address window");
                 dialog_.Open(c.ip, c.port, [this](const std::string& ip, int port) {
                     std::lock_guard<std::mutex> lk(m_);
                     new_address_ = {ip, port};
@@ -233,6 +253,7 @@ private:
             if (!guide_handled_) {
                 guide_handled_ = true;
                 guide_reset_after_ = now + std::chrono::milliseconds(1500);
+                Log("quest_battery: opening the setup guide");
                 OpenUrl(kGuideUrl);
             } else if (now >= guide_reset_after_) {
                 VRSettings()->SetBool(kSection, key::open_guide, false);
@@ -247,17 +268,21 @@ private:
         return find_running_;
     }
 
-    // keeps the read-only labels in the settings page up to date
+    // keeps the status dropdowns up to date, and puts them back if someone changes them
     void WriteDisplaySettings() {
-        std::string status, address;
+        int status, left, right;
         {
             std::lock_guard<std::mutex> lk(m_);
-            status = status_;
-            address = cfg_.ip.empty() ? text::not_set : cfg_.Address();
+            status = (int)status_;
+            left = DropdownPercent(battery_.left);
+            right = DropdownPercent(battery_.right);
         }
-        if (GetStr(key::status) != status) VRSettings()->SetString(kSection, key::status, status.c_str());
-        if (GetStr(key::address_display) != address)
-            VRSettings()->SetString(kSection, key::address_display, address.c_str());
+        auto write = [](const char* k, int v) {
+            if (GetInt(k, INT_MIN) != v) VRSettings()->SetInt32(kSection, k, v);
+        };
+        write(key::status, status);
+        write(key::left_battery, left);
+        write(key::right_battery, right);
     }
 
     struct DeviceState {
@@ -331,9 +356,9 @@ private:
 
     // ---- worker thread ----
 
-    void SetStatus(const std::string& s) {
+    void SetStatus(Status s) {
         std::lock_guard<std::mutex> lk(m_);
-        if (status_ != s) Log("quest_battery: %s", s.c_str());
+        if (status_ != s) Log("quest_battery: %s", StatusText(s));
         status_ = s;
     }
 
@@ -374,7 +399,7 @@ private:
         auto b = adb.ReadBattery(serial);
         if (!b) return false;
         Publish(*b);
-        SetStatus(BatteryText(*b));
+        SetStatus(b->left < 0 && b->right < 0 ? Status::ControllersOff : Status::Connected);
         return true;
     }
 
@@ -400,7 +425,7 @@ private:
     bool Poll(Adb& adb, Config& cfg) {
         if (!EnsureAdb(adb, cfg)) {
             Publish({});
-            SetStatus(text::no_adb);
+            SetStatus(Status::NoAdb);
             return false;
         }
 
@@ -432,29 +457,29 @@ private:
         Publish({});
         bool unauthorized = false;
         for (const auto& d : devices) unauthorized |= d.state == "unauthorized";
-        SetStatus(unauthorized ? text::needs_permission : target.empty() ? text::not_set_up : text::cant_reach);
+        SetStatus(unauthorized ? Status::NeedsPermission : target.empty() ? Status::NotSetUp : Status::CantReach);
         return false;
     }
 
     // the find headset button: sets up wifi over usb if plugged in, otherwise searches
     bool Find(Adb& adb, Config& cfg) {
-        SetStatus(text::searching);
+        SetStatus(Status::Searching);
         if (!EnsureAdb(adb, cfg)) {
-            SetStatus(text::no_adb);
+            SetStatus(Status::NoAdb);
             return false;
         }
 
         for (const auto& usb : adb.Devices()) {
             if (usb.IsNetwork()) continue;
             if (usb.state == "unauthorized") {
-                SetStatus(text::needs_permission);
+                SetStatus(Status::NeedsPermission);
                 return false;
             }
             if (!usb.Ready() || !adb.ReadBattery(usb.serial)) continue;  // not a quest
 
             std::string ip = adb.WifiIp(usb.serial);
             if (ip.empty()) {
-                SetStatus(text::no_wifi);
+                SetStatus(Status::NoWifi);
                 return false;
             }
             std::string addr = ip + ":" + std::to_string(cfg.port);
@@ -466,7 +491,7 @@ private:
                     return true;
                 }
             }
-            SetStatus(text::wireless_failed);
+            SetStatus(Status::WirelessFailed);
             return false;
         }
 
@@ -486,7 +511,7 @@ private:
             }
         }
 
-        SetStatus(text::not_found);
+        SetStatus(Status::NotFound);
         return false;
     }
 
@@ -520,7 +545,7 @@ private:
     std::condition_variable cv_;
     std::atomic<bool> stop_{false};
     Config cfg_;
-    std::string status_;
+    Status status_ = Status::Starting;
     ControllerBattery battery_;
     std::optional<std::pair<std::string, int>> new_address_;
     bool want_find_ = false, want_poll_ = false, find_running_ = false;

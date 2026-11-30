@@ -27,3 +27,4 @@ ProcResult RunHidden(const std::wstring& exe, const std::wstring& args, DWORD ti
                      const std::atomic<bool>* cancel);
 
 void Log(const char* fmt, ...);
+

@@ -203,11 +203,17 @@ void Run(WindowData data) {
     int y = (mi.rcWork.top + mi.rcWork.bottom - h) / 2;
 
     HWND hwnd = CreateWindowExW(ex, kClass, kTitle, style, x, y, w, h, nullptr, nullptr, inst, &data);
+    if (!hwnd) Log("quest_battery: couldn't open the address window (error %lu)", GetLastError());
     if (hwnd && g.closing) DestroyWindow(hwnd), hwnd = nullptr;  // closed while opening
     if (hwnd) {
         g.hwnd = hwnd;
-        ShowWindow(hwnd, SW_SHOWNORMAL);
+        // vrserver is started hidden, and windows applies that to the first ShowWindow call in the
+        // process, so show it twice and force it with SetWindowPos as well
+        ShowWindow(hwnd, SW_SHOW);
+        ShowWindow(hwnd, SW_SHOW);
+        SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
         SetForegroundWindow(hwnd);
+        Log("quest_battery: address window opened, visible=%d", IsWindowVisible(hwnd));
         SetFocus(GetDlgItem(hwnd, kIdIp));
 
         MSG msg;

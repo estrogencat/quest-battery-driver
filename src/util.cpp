@@ -34,6 +34,24 @@ void Log(const char* fmt, ...) {
     else printf("%s\n", buf);
 }
 
+// everything we start goes in this job, which windows closes when our process ends, even after a
+// crash. that takes any adb server we started down with it. steam counts that server as part of
+// steamvr, so a leftover one makes steam think steamvr never closed.
+static HANDLE ChildJob() {
+    static HANDLE job = [] {
+        HANDLE j = CreateJobObjectW(nullptr, nullptr);
+        if (!j) return HANDLE(nullptr);
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION info{};
+        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        if (!SetInformationJobObject(j, JobObjectExtendedLimitInformation, &info, sizeof info)) {
+            CloseHandle(j);
+            return HANDLE(nullptr);
+        }
+        return j;  // never closed on purpose, closing it would end the children
+    }();
+    return job;
+}
+
 ProcResult RunHidden(const std::wstring& exe, const std::wstring& args, DWORD timeout_ms,
                      const std::atomic<bool>* cancel) {
     ProcResult r;
@@ -52,24 +70,34 @@ ProcResult RunHidden(const std::wstring& exe, const std::wstring& args, DWORD ti
                       UpdateProcThreadAttribute(attrs, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, &wr,
                                                 sizeof wr, nullptr, nullptr);
 
+    if (!have_attrs) {
+        // inheriting everything would leak steamvr's sockets into adb's server and block its ports
+        CloseHandle(rd);
+        CloseHandle(wr);
+        return r;
+    }
+
     STARTUPINFOEXW si{};
-    si.StartupInfo.cb = have_attrs ? sizeof si : sizeof si.StartupInfo;
+    si.StartupInfo.cb = sizeof si;
     si.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
     si.StartupInfo.hStdOutput = wr;
     si.StartupInfo.hStdError = wr;
-    si.lpAttributeList = have_attrs ? attrs : nullptr;
+    si.lpAttributeList = attrs;
 
     std::wstring cmd = L"\"" + exe + L"\" " + args;
     PROCESS_INFORMATION pi{};
     BOOL ok = CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, TRUE,
-                             CREATE_NO_WINDOW | (have_attrs ? EXTENDED_STARTUPINFO_PRESENT : 0),
-                             nullptr, nullptr, &si.StartupInfo, &pi);
-    if (have_attrs) DeleteProcThreadAttributeList(attrs);
+                             CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT | CREATE_SUSPENDED, nullptr,
+                             nullptr, &si.StartupInfo, &pi);
+    DeleteProcThreadAttributeList(attrs);
     CloseHandle(wr);
     if (!ok) {
         CloseHandle(rd);
         return r;
     }
+    // joined before it runs, so an adb server it starts lands in the job too
+    if (HANDLE job = ChildJob()) AssignProcessToJobObject(job, pi.hProcess);
+    ResumeThread(pi.hThread);
     r.ran = true;
 
     auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);

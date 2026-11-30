@@ -47,12 +47,12 @@ The add-on will find ADB there by itself. It also finds the copy that comes with
 1. Plug your headset into your PC with a USB cable.
 2. Put on your headset. When it asks **Allow USB debugging?**, tick **Always allow from this computer** and select **Allow**.
 3. In SteamVR, open **Settings → Quest Controller Battery** and select **Find Headset**.
-4. Once the status shows your controllers' battery, you can unplug the cable.
+4. Once **Status** says *Connected* (or *Controllers off* if they're asleep), you can unplug the cable.
 
 That's it! The add-on remembers your headset and connects to it over Wi-Fi from now on.
 
 > [!IMPORTANT]
-> Your headset turns wireless ADB off whenever it restarts. If the status says it can't reach your headset after a restart, plug it in and select **Find Headset** again.
+> Your headset turns wireless ADB off whenever it restarts. If **Status** says *Can't reach headset* after a restart, plug it in and select **Find Headset** again.
 
 Want more detail? Meta has an [official guide to ADB over Wi-Fi](https://developers.meta.com/horizon/documentation/native/android/ts-adb/). It's written for developers, but it covers the same steps.
 
@@ -62,23 +62,27 @@ You'll find these in **SteamVR Settings → Quest Controller Battery**.
 
 | Setting | What it does |
 | --- | --- |
-| **Status** | Shows your controllers' battery, or what's stopping it from working. |
-| **Headset Address** | The IP address and port the add-on connects to. |
+| **Status** | Whether it's connected, or what's stopping it from working. |
+| **Left Controller** / **Right Controller** | Each controller's battery level, or *Unavailable* if it's off or asleep. |
 | **Find Headset** | If your headset is plugged in with USB, it switches it to wireless and saves its address. If not, it looks for your headset on your network. |
 | **Enter Address Manually** | Opens a window on your desktop where you can type in the IP address and port yourself. The port is 5555 unless you changed it. |
 | **Setup Guide** | Opens this guide. |
 | **Follow Virtual Desktop** | If your headset gets a new IP address, the add-on finds it again through Virtual Desktop's connection. |
 | **Check Battery Every** | How often the battery is checked. |
 
-The buttons that open things (like **Enter Address Manually**) open on your PC's desktop. If you're in VR, you can see them through Virtual Desktop's desktop view.
+**Status** and the two controller boxes are filled in by the add-on, so changing them yourself doesn't do anything. (They're dropdowns because that's the only way SteamVR lets an add-on show changing information on its settings page.)
+
+The buttons that open things (like **Enter Address Manually**) open on your PC's desktop. If you're in VR, you can see them through Virtual Desktop's desktop view. The address window also shows the address that's currently saved.
 
 ## Troubleshooting
 
-**The status says ADB isn't installed.** Follow [Get ADB](#2-get-adb) above. If you keep `adb.exe` somewhere else, you can point the add-on to it by adding `"adb_path": "D:\\path\\to\\adb.exe"` under `driver_quest_battery` in `Steam\config\steamvr.vrsettings` while SteamVR is closed.
+**Status says *ADB not installed*.** Follow [Get ADB](#2-get-adb) above. If you keep `adb.exe` somewhere else, you can point the add-on to it by adding `"adb_path": "D:\\path\\to\\adb.exe"` under `driver_quest_battery` in `Steam\config\steamvr.vrsettings` while SteamVR is closed.
 
-**The status says it can't reach your headset.** Make sure your headset is on and using the same Wi-Fi as your PC. If it was restarted, plug it in and select **Find Headset** again.
+**Status says *Can't reach headset*.** Make sure your headset is on and using the same Wi-Fi as your PC. If it was restarted, plug it in and select **Find Headset** again.
 
-**The status asks you to allow USB debugging.** Put on your headset and accept the prompt. If you don't see one, unplug the cable and plug it back in.
+**Status says *Allow USB debugging*.** Put on your headset and accept the prompt. If you don't see one, unplug the cable and plug it back in.
+
+**Status says *Headset not on Wi-Fi*.** Connect your headset to the same Wi-Fi network as your PC, then select **Find Headset** again.
 
 **Still stuck?** Run `quest_battery_check.exe` from the zip. It shows what the add-on can see (where ADB is, which devices are connected, and the battery levels) without needing SteamVR.
 
@@ -105,6 +109,8 @@ If your checkout's path is very long, pass a shorter build folder, like `build.c
 ### How it works
 
 The driver doesn't add any devices of its own. Every few seconds it finds the controllers SteamVR already knows about (the ones under the `oculus` tracking system) and sets their battery properties. A background thread runs `adb shell dumpsys OVRRemoteService` and reads the `Battery:` value from each active controller. Controllers whose own driver already reports battery are left alone.
+
+Any adb processes the driver starts are put in a Windows job that closes with SteamVR, even if SteamVR crashes. Otherwise a leftover adb server would make Steam think SteamVR is still running. An adb server you started yourself is never touched.
 
 ## License
 
