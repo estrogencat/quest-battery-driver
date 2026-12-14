@@ -1,9 +1,6 @@
 {
 	"driver_quest_battery": {
 		"enable": true,
-		"status": 0,
-		"left_battery": -1,
-		"right_battery": -1,
 		"headset_ip": "",
 		"port": 5555,
 		"auto_find": true,

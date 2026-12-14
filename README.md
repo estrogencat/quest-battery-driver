@@ -64,13 +64,13 @@ You'll find these in **SteamVR Settings → Quest Controller Battery**.
 | --- | --- |
 | **Status** | Whether it's connected, or what's stopping it from working. |
 | **Left Controller** / **Right Controller** | Each controller's battery level, or *Unavailable* if it's off or asleep. |
-| **Find Headset** | If your headset is plugged in with USB, it switches it to wireless and saves its address. If not, it looks for your headset on your network. |
-| **Enter Address Manually** | Opens a window on your desktop where you can type in the IP address and port yourself. The port is 5555 unless you changed it. |
-| **Setup Guide** | Opens this guide. |
-| **Follow Virtual Desktop** | If your headset gets a new IP address, the add-on finds it again through Virtual Desktop's connection. |
 | **Check Battery Every** | How often the battery is checked. |
+| **Find Headset** | If your headset is plugged in with USB, it switches it to wireless and saves its address. If not, it looks for your headset on your network. |
+| **Setup Guide** | Opens this guide. |
+| **Enter Address Manually** * | Opens a window on your desktop where you can type in the IP address and port yourself. The port is 5555 unless you changed it. |
+| **Follow Virtual Desktop** * | If your headset gets a new IP address, the add-on finds it again through Virtual Desktop's connection. |
 
-**Status** and the two controller boxes are filled in by the add-on, so changing them yourself doesn't do anything. (They're dropdowns because that's the only way SteamVR lets an add-on show changing information on its settings page.)
+\* Only shows up when **Advanced Settings** is set to **Show**, at the bottom left of SteamVR's settings.
 
 The buttons that open things (like **Enter Address Manually**) open on your PC's desktop. If you're in VR, you can see them through Virtual Desktop's desktop view. The address window also shows the address that's currently saved.
 

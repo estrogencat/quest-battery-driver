@@ -4,66 +4,59 @@
 		"show_without_hmd": true,
 		"values": [
 			{
-				"name": "/settings/driver_quest_battery/status",
-				"control": "select",
-				"type": "int",
-				"label": "Status",
-				"text": "Filled in automatically. Changing it does nothing.",
-				"options": [
-					{ "value": 0, "label": "Starting up" },
-					{ "value": 1, "label": "Searching" },
-					{ "value": 2, "label": "Connected" },
-					{ "value": 3, "label": "Controllers off" },
-					{ "value": 4, "label": "ADB not installed" },
-					{ "value": 5, "label": "Allow USB debugging" },
-					{ "value": 6, "label": "Can't reach headset" },
-					{ "value": 7, "label": "Not set up yet" },
-					{ "value": 8, "label": "Headset not on Wi-Fi" },
-					{ "value": 9, "label": "Wireless setup failed" },
-					{ "value": 10, "label": "Headset not found" }
-				]
+				"name": "/driver_quest_battery/status_text",
+				"control": "label",
+				"label": "Status"
 			},
 			{
-				"name": "/settings/driver_quest_battery/left_battery",
-				"control": "select",
-				"type": "int",
+				"name": "/driver_quest_battery/left_text",
+				"control": "label",
 				"label": "Left Controller",
-				"text": "Filled in automatically. Changing it does nothing.",
+				"text": "Goes down in steps of 10%, since that's all the headset reports."
+			},
+			{
+				"name": "/driver_quest_battery/right_text",
+				"control": "label",
+				"label": "Right Controller",
+				"text": "Goes down in steps of 10%, since that's all the headset reports."
+			},
+			{
+				"name": "/settings/driver_quest_battery/poll_seconds",
+				"control": "segment",
+				"type": "int",
+				"label": "Check Battery Every",
 				"options": [
-					{ "value": -1, "label": "Unavailable" },
-					{ "value": 0, "label": "0%" },
-					{ "value": 10, "label": "10%" },
-					{ "value": 20, "label": "20%" },
-					{ "value": 30, "label": "30%" },
-					{ "value": 40, "label": "40%" },
-					{ "value": 50, "label": "50%" },
-					{ "value": 60, "label": "60%" },
-					{ "value": 70, "label": "70%" },
-					{ "value": 80, "label": "80%" },
-					{ "value": 90, "label": "90%" },
-					{ "value": 100, "label": "100%" }
+					{
+						"value": 15,
+						"label": "15s"
+					},
+					{
+						"value": 30,
+						"label": "30s"
+					},
+					{
+						"value": 60,
+						"label": "1m"
+					},
+					{
+						"value": 120,
+						"label": "2m"
+					},
+					{
+						"value": 300,
+						"label": "5m"
+					}
 				]
 			},
 			{
-				"name": "/settings/driver_quest_battery/right_battery",
-				"control": "select",
-				"type": "int",
-				"label": "Right Controller",
-				"text": "Filled in automatically. Changing it does nothing.",
-				"options": [
-					{ "value": -1, "label": "Unavailable" },
-					{ "value": 0, "label": "0%" },
-					{ "value": 10, "label": "10%" },
-					{ "value": 20, "label": "20%" },
-					{ "value": 30, "label": "30%" },
-					{ "value": 40, "label": "40%" },
-					{ "value": 50, "label": "50%" },
-					{ "value": 60, "label": "60%" },
-					{ "value": 70, "label": "70%" },
-					{ "value": 80, "label": "80%" },
-					{ "value": 90, "label": "90%" },
-					{ "value": 100, "label": "100%" }
-				]
+				"name": "/driver_quest_battery/space_connection",
+				"control": "label",
+				"label": ""
+			},
+			{
+				"name": "/driver_quest_battery/heading_connection",
+				"control": "label",
+				"label": "CONNECTION"
 			},
 			{
 				"name": "/settings/driver_quest_battery/find_headset",
@@ -75,15 +68,6 @@
 				"off_label": "Start"
 			},
 			{
-				"name": "/settings/driver_quest_battery/enter_address",
-				"control": "toggle",
-				"type": "bool",
-				"label": "Enter Address Manually",
-				"text": "Opens a window on your desktop where you can type in your headset's IP address and port.",
-				"on_label": "Opening",
-				"off_label": "Open"
-			},
-			{
 				"name": "/settings/driver_quest_battery/open_guide",
 				"control": "toggle",
 				"type": "bool",
@@ -93,26 +77,24 @@
 				"off_label": "Open"
 			},
 			{
+				"name": "/settings/driver_quest_battery/enter_address",
+				"control": "toggle",
+				"type": "bool",
+				"label": "Enter Address Manually",
+				"text": "Opens a window on your desktop where you can type in your headset's IP address and port.",
+				"on_label": "Opening",
+				"off_label": "Open",
+				"advanced_only": true
+			},
+			{
 				"name": "/settings/driver_quest_battery/auto_find",
 				"control": "toggle",
 				"type": "bool",
 				"label": "Follow Virtual Desktop",
 				"text": "If your headset's address changes, find it again using Virtual Desktop's connection.",
 				"on_label": "On",
-				"off_label": "Off"
-			},
-			{
-				"name": "/settings/driver_quest_battery/poll_seconds",
-				"control": "select",
-				"type": "int",
-				"label": "Check Battery Every",
-				"options": [
-					{ "value": 15, "label": "15 seconds" },
-					{ "value": 30, "label": "30 seconds" },
-					{ "value": 60, "label": "1 minute" },
-					{ "value": 120, "label": "2 minutes" },
-					{ "value": 300, "label": "5 minutes" }
-				]
+				"off_label": "Off",
+				"advanced_only": true
 			}
 		]
 	}

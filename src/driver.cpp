@@ -4,6 +4,7 @@
 #include "adb.h"
 #include "headset_finder.h"
 #include "util.h"
+#include "vr_paths.h"
 
 #include <openvr_driver.h>
 #include <shellapi.h>
@@ -11,7 +12,6 @@
 
 #include <algorithm>
 #include <chrono>
-#include <climits>
 #include <cmath>
 #include <condition_variable>
 #include <cstring>
@@ -31,10 +31,6 @@ constexpr wchar_t kGuideUrl[] = L"https://github.com/estrogencat/quest-battery-d
 constexpr int kDefaultPort = 5555;
 
 namespace key {
-// shown as dropdowns, since steamvr's settings page can't display text from a driver
-constexpr char status[] = "status";
-constexpr char left_battery[] = "left_battery";
-constexpr char right_battery[] = "right_battery";
 constexpr char headset_ip[] = "headset_ip";
 constexpr char port[] = "port";
 constexpr char auto_find[] = "auto_find";
@@ -45,19 +41,18 @@ constexpr char enter_address[] = "enter_address";
 constexpr char open_guide[] = "open_guide";
 }  // namespace key
 
-// values match the status dropdown in settingsschema.vrsettings
-enum class Status : int {
-    Starting = 0,
-    Searching = 1,
-    Connected = 2,
-    ControllersOff = 3,
-    NoAdb = 4,
-    NeedsPermission = 5,
-    CantReach = 6,
-    NotSetUp = 7,
-    NoWifi = 8,
-    WirelessFailed = 9,
-    NotFound = 10,
+enum class Status {
+    Starting,
+    Searching,
+    Connected,
+    ControllersOff,
+    NoAdb,
+    NeedsPermission,
+    CantReach,
+    NotSetUp,
+    NoWifi,
+    WirelessFailed,
+    NotFound,
 };
 
 // longer versions for the log
@@ -78,8 +73,48 @@ const char* StatusText(Status s) {
     return "?";
 }
 
-// the battery dropdowns have 0, 10, ... 100 and -1 for unavailable
-int DropdownPercent(int pct) { return pct < 0 ? -1 : std::clamp((pct + 5) / 10 * 10, 0, 100); }
+// short versions for the settings page
+const char* StatusLabel(Status s) {
+    switch (s) {
+    case Status::Starting: return "Starting up";
+    case Status::Searching: return "Searching";
+    case Status::Connected: return "Connected";
+    case Status::ControllersOff: return "Controllers off";
+    case Status::NoAdb: return "ADB not installed";
+    case Status::NeedsPermission: return "Allow USB debugging";
+    case Status::CantReach: return "Can't reach headset";
+    case Status::NotSetUp: return "Not set up yet";
+    case Status::NoWifi: return "Headset not on Wi-Fi";
+    case Status::WirelessFailed: return "Wireless setup failed";
+    case Status::NotFound: return "Headset not found";
+    }
+    return "";
+}
+
+std::string BatteryLabel(int pct) { return pct < 0 ? "Unavailable" : std::to_string(pct) + "%"; }
+
+// where steamvr keeps the values its own pages listen to
+constexpr PropertyContainerHandle_t kPagePaths = 6ull << 32;
+
+// text for a label on the settings page, which shows whatever is at that path
+bool ShowText(const char* path, const std::string& text) {
+    IVRPaths* paths = VRPaths();
+    if (!paths) return false;
+    PathWrite_t w{};
+    if (paths->StringToHandle(&w.ulPath, path) != TrackedProp_Success) return false;
+    w.writeType = PropertyWrite_Set;
+    w.unTag = k_unStringPropertyTag;
+    w.pvBuffer = const_cast<char*>(text.c_str());
+    w.unBufferSize = (uint32_t)text.size() + 1;
+    ETrackedPropertyError err = paths->WritePathBatch(kPagePaths, &w, 1);
+    if (err == TrackedProp_Success) err = w.eError;
+    static bool told = false;
+    if (err != TrackedProp_Success && !told) {
+        told = true;
+        Log("quest_battery: couldn't show text on the settings page (error %d)", (int)err);
+    }
+    return err == TrackedProp_Success;
+}
 
 std::string GetStr(const char* k, const char* def = "") {
     char buf[512] = {};
@@ -133,12 +168,13 @@ public:
         VRSettings()->SetBool(kSection, key::enter_address, false);
         VRSettings()->SetBool(kSection, key::open_guide, false);
 
-        // left over from an earlier version
-        VRSettings()->RemoveKeyInSection(kSection, "address_display");
+        // left over from earlier versions
+        for (const char* k : {"address_display", "status", "left_battery", "right_battery"})
+            VRSettings()->RemoveKeyInSection(kSection, k);
 
         cfg_ = ReadConfig();
         status_ = Status::Starting;
-        WriteDisplaySettings();
+        UpdatePage();
         Log("quest_battery: starting, address='%s'", cfg_.Address().c_str());
 
         stop_ = false;
@@ -166,7 +202,7 @@ public:
         next_tick_ = now + std::chrono::milliseconds(500);
 
         HandleSettings(now);
-        WriteDisplaySettings();
+        UpdatePage();
         ApplyBattery();
     }
 
@@ -268,21 +304,19 @@ private:
         return find_running_;
     }
 
-    // keeps the status dropdowns up to date, and puts them back if someone changes them
-    void WriteDisplaySettings() {
-        int status, left, right;
+    // keeps the text on the settings page up to date
+    void UpdatePage() {
+        std::string text[3];
         {
             std::lock_guard<std::mutex> lk(m_);
-            status = (int)status_;
-            left = DropdownPercent(battery_.left);
-            right = DropdownPercent(battery_.right);
+            text[0] = StatusLabel(status_);
+            text[1] = BatteryLabel(battery_.left);
+            text[2] = BatteryLabel(battery_.right);
         }
-        auto write = [](const char* k, int v) {
-            if (GetInt(k, INT_MIN) != v) VRSettings()->SetInt32(kSection, k, v);
-        };
-        write(key::status, status);
-        write(key::left_battery, left);
-        write(key::right_battery, right);
+        static const char* const paths[3] = {"/driver_quest_battery/status_text", "/driver_quest_battery/left_text",
+                                             "/driver_quest_battery/right_text"};
+        for (int i = 0; i < 3; i++)
+            if (text[i] != shown_[i] && ShowText(paths[i], text[i])) shown_[i] = text[i];
     }
 
     struct DeviceState {
@@ -552,6 +586,7 @@ private:
 
     // main thread only
     Clock::time_point next_tick_{};
+    std::string shown_[3];  // what the settings page has now
     bool find_pending_ = false, enter_handled_ = false, guide_handled_ = false;
     Clock::time_point find_reset_after_{}, enter_reset_after_{}, guide_reset_after_{};
     std::map<PropertyContainerHandle_t, DeviceState> devices_;
