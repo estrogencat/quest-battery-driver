@@ -63,10 +63,10 @@ ProcResult RunHidden(const std::wstring& exe, const std::wstring& args, DWORD ti
 
     // only hand the pipe to the child, not every inheritable handle vrserver has open
     SIZE_T attr_size = 0;
-    InitializeProcThreadAttributeList(nullptr, 1, 0, &attr_size);
+    InitializeProcThreadAttributeList(nullptr, 2, 0, &attr_size);
     std::string attr_buf(attr_size, '\0');
     auto attrs = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(attr_buf.data());
-    bool have_attrs = InitializeProcThreadAttributeList(attrs, 1, 0, &attr_size) &&
+    bool have_attrs = InitializeProcThreadAttributeList(attrs, 2, 0, &attr_size) &&
                       UpdateProcThreadAttribute(attrs, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, &wr,
                                                 sizeof wr, nullptr, nullptr);
 
@@ -76,6 +76,12 @@ ProcResult RunHidden(const std::wstring& exe, const std::wstring& args, DWORD ti
         CloseHandle(wr);
         return r;
     }
+
+    // puts it in the job from the start, so an adb server it starts lands there too. starting it
+    // paused and adding it afterwards crashes steamvr: steam's overlay only has room for 1024
+    // paused programs, and keeps counting past that.
+    HANDLE job = ChildJob();
+    if (job) UpdateProcThreadAttribute(attrs, 0, PROC_THREAD_ATTRIBUTE_JOB_LIST, &job, sizeof job, nullptr, nullptr);
 
     STARTUPINFOEXW si{};
     si.StartupInfo.cb = sizeof si;
@@ -87,17 +93,14 @@ ProcResult RunHidden(const std::wstring& exe, const std::wstring& args, DWORD ti
     std::wstring cmd = L"\"" + exe + L"\" " + args;
     PROCESS_INFORMATION pi{};
     BOOL ok = CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, TRUE,
-                             CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT | CREATE_SUSPENDED, nullptr,
-                             nullptr, &si.StartupInfo, &pi);
+                             CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT, nullptr, nullptr,
+                             &si.StartupInfo, &pi);
     DeleteProcThreadAttributeList(attrs);
     CloseHandle(wr);
     if (!ok) {
         CloseHandle(rd);
         return r;
     }
-    // joined before it runs, so an adb server it starts lands in the job too
-    if (HANDLE job = ChildJob()) AssignProcessToJobObject(job, pi.hProcess);
-    ResumeThread(pi.hThread);
     r.ran = true;
 
     auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
